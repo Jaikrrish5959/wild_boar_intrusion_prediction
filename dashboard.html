@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wild Boar Intrusion Prediction System</title>
+  <meta name="description" content="Real-time wild boar intrusion risk prediction dashboard with SMS alert integration." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    /* ── design tokens ──────────────────────────────────────────────────── */
+    :root {
+      --bg-base:        #0a0e1a;
+      --bg-card:        #111827;
+      --bg-card2:       #16213a;
+      --border:         rgba(255,255,255,0.07);
+      --accent-green:   #22c55e;
+      --accent-amber:   #f59e0b;
+      --accent-red:     #ef4444;
+      --accent-blue:    #3b82f6;
+      --accent-purple:  #a855f7;
+      --text-primary:   #f1f5f9;
+      --text-muted:     #64748b;
+      --text-dim:       #94a3b8;
+      --glow-green:     rgba(34,197,94,0.15);
+      --glow-red:       rgba(239,68,68,0.15);
+      --glow-amber:     rgba(245,158,11,0.15);
+      --radius:         16px;
+      --radius-sm:      10px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    /* ── animated background ────────────────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 20% 10%, rgba(34,197,94,0.06) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 80% 90%, rgba(59,130,246,0.06) 0%, transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── layout ─────────────────────────────────────────────────────────── */
+    .container { max-width: 1280px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+
+    /* ── header ─────────────────────────────────────────────────────────── */
+    header {
+      padding: 28px 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 36px;
+    }
+    .logo { display: flex; align-items: center; gap: 14px; }
+    .logo-icon {
+      width: 44px; height: 44px; border-radius: 12px;
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; line-height: 1;
+      box-shadow: 0 0 20px rgba(34,197,94,0.35);
+    }
+    .logo-text h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+    .logo-text p  { font-size: 12px; color: var(--text-muted); margin-top: 1px; }
+
+    .status-badge {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--bg-card); border: 1px solid var(--border);
+      padding: 8px 16px; border-radius: 50px;
+      font-size: 13px; font-weight: 500;
+    }
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--accent-green);
+      box-shadow: 0 0 8px var(--accent-green);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity: 1; box-shadow: 0 0 8px var(--accent-green); }
+      50%      { opacity: 0.5; box-shadow: 0 0 16px var(--accent-green); }
+    }
+
+    /* ── stat cards row ──────────────────────────────────────────────────── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    @media (max-width: 900px) { .stats-grid { grid-template-columns: repeat(2,1fr); } }
+    @media (max-width: 540px) { .stats-grid { grid-template-columns: 1fr; } }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      display: flex; flex-direction: column; gap: 6px;
+      transition: border-color .25s, box-shadow .25s;
+      position: relative; overflow: hidden;
+    }
+    .stat-card::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      border-radius: 2px 2px 0 0;
+      background: var(--card-accent, var(--accent-blue));
+    }
+    .stat-card:hover { border-color: rgba(255,255,255,0.14); box-shadow: 0 4px 24px rgba(0,0,0,0.3); }
+    .stat-label { font-size: 12px; color: var(--text-muted); font-weight: 500; text-transform: uppercase; letter-spacing: .5px; }
+    .stat-value { font-size: 32px; font-weight: 800; letter-spacing: -1px; font-family: 'JetBrains Mono', monospace; }
+    .stat-sub   { font-size: 12px; color: var(--text-dim); }
+
+    /* ── main grid ───────────────────────────────────────────────────────── */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      gap: 24px;
+    }
+    @media (max-width: 1024px) { .main-grid { grid-template-columns: 1fr; } }
+
+    /* ── card ────────────────────────────────────────────────────────────── */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+    .card-title {
+      font-size: 14px; font-weight: 600; color: var(--text-dim);
+      text-transform: uppercase; letter-spacing: .6px;
+      margin-bottom: 20px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .card-title svg { opacity: 0.6; }
+
+    /* ── form ────────────────────────────────────────────────────────────── */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+    @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }
+
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 12px; font-weight: 500; color: var(--text-dim); }
+    .field input, .field select {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      color: var(--text-primary);
+      font-size: 14px;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: border-color .2s, box-shadow .2s;
+      -webkit-appearance: none;
+    }
+    .field select {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%2364748b' viewBox='0 0 16 16'%3E%3Cpath d='M7.247 11.14L2.451 5.658C1.885 5.013 2.345 4 3.204 4h9.592a1 1 0 0 1 .753 1.659l-4.796 5.48a1 1 0 0 1-1.506 0z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 14px center;
+      padding-right: 36px;
+    }
+    .field input:focus, .field select:focus {
+      border-color: var(--accent-blue);
+      box-shadow: 0 0 0 3px rgba(59,130,246,0.15);
+    }
+    .field input[type="range"] {
+      padding: 0; height: 6px; border-radius: 6px; cursor: pointer;
+      accent-color: var(--accent-green);
+    }
+    .range-row { display: flex; align-items: center; gap: 10px; }
+    .range-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px; font-weight: 600;
+      color: var(--accent-green);
+      min-width: 42px;
+    }
+
+    /* ── buttons ─────────────────────────────────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 11px 22px;
+      border: none; border-radius: var(--radius-sm);
+      font-size: 14px; font-weight: 600; font-family: 'Inter', sans-serif;
+      cursor: pointer; transition: all .2s;
+      white-space: nowrap;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(34,197,94,0.25);
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(34,197,94,0.38); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-secondary {
+      background: var(--bg-card2);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+    }
+    .btn-secondary:hover { border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.05); }
+    .btn-danger {
+      background: linear-gradient(135deg, #ef4444, #b91c1c);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(239,68,68,0.25);
+    }
+    .btn-danger:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(239,68,68,0.38); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
+
+    .btn-row { display: flex; gap: 12px; margin-top: 20px; justify-content: flex-end; flex-wrap: wrap; }
+
+    /* ── result panel ────────────────────────────────────────────────────── */
+    #result-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      display: none;
+    }
+    #result-panel.visible { display: block; animation: fadeSlide .35s ease; }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .risk-meter-wrap { margin: 16px 0; }
+    .risk-label-row { display: flex; justify-content: space-between; margin-bottom: 8px; }
+    .risk-label-row span { font-size: 13px; color: var(--text-muted); }
+    .risk-label-row strong { font-family: 'JetBrains Mono', monospace; font-size: 18px; font-weight: 700; }
+    .risk-bar-bg { height: 12px; background: rgba(255,255,255,0.06); border-radius: 99px; overflow: hidden; }
+    .risk-bar-fill {
+      height: 100%; border-radius: 99px; width: 0%;
+      transition: width 1s cubic-bezier(.4,0,.2,1), background .5s;
+    }
+    .risk-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 12px; border-radius: 50px;
+      font-size: 12px; font-weight: 600; margin-top: 10px;
+    }
+    .badge-safe   { background: var(--glow-green); color: var(--accent-green); border: 1px solid rgba(34,197,94,0.25); }
+    .badge-warn   { background: var(--glow-amber); color: var(--accent-amber); border: 1px solid rgba(245,158,11,0.25); }
+    .badge-danger { background: var(--glow-red);   color: var(--accent-red);   border: 1px solid rgba(239,68,68,0.25); }
+
+    .sms-alert {
+      margin-top: 14px; padding: 12px 16px;
+      background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.25);
+      border-radius: var(--radius-sm);
+      font-size: 13px; color: var(--accent-red);
+    }
+
+    /* ── log feed ────────────────────────────────────────────────────────── */
+    #log-feed { display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow-y: auto; }
+    #log-feed::-webkit-scrollbar { width: 4px; }
+    #log-feed::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
+
+    .log-item {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      font-size: 12px;
+      animation: fadeIn .3s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .log-item .log-time { color: var(--text-muted); font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+    .log-item .log-prob { font-weight: 700; font-family: 'JetBrains Mono', monospace; }
+
+    /* ── simulation btn area ─────────────────────────────────────────────── */
+    .sim-card { display: flex; flex-direction: column; gap: 16px; }
+    .sim-desc { font-size: 13px; color: var(--text-dim); line-height: 1.7; }
+
+    /* ── history table ───────────────────────────────────────────────────── */
+    .history-wrap { overflow-x: auto; margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      padding: 10px 12px; text-align: left;
+      font-size: 11px; color: var(--text-muted); font-weight: 600;
+      text-transform: uppercase; letter-spacing: .5px;
+      border-bottom: 1px solid var(--border);
+    }
+    tbody tr { transition: background .15s; }
+    tbody tr:hover { background: rgba(255,255,255,0.03); }
+    tbody td {
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      color: var(--text-dim);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+    .prob-chip {
+      display: inline-block; padding: 2px 8px; border-radius: 6px;
+      font-weight: 700; font-size: 12px;
+    }
+    .chip-safe { background: var(--glow-green); color: var(--accent-green); }
+    .chip-warn { background: var(--glow-amber); color: var(--accent-amber); }
+    .chip-danger { background: var(--glow-red); color: var(--accent-red); }
+
+    /* ── loading spinner ─────────────────────────────────────────────────── */
+    .spinner {
+      display: inline-block; width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,0.2);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── toast ───────────────────────────────────────────────────────────── */
+    #toast-container {
+      position: fixed; bottom: 24px; right: 24px; z-index: 9999;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast {
+      padding: 12px 18px; border-radius: var(--radius-sm);
+      font-size: 13px; font-weight: 500; max-width: 360px;
+      animation: toastIn .3s ease;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    }
+    .toast-success { background: #166534; border: 1px solid #22c55e; color: #bbf7d0; }
+    .toast-error   { background: #7f1d1d; border: 1px solid #ef4444; color: #fecaca; }
+    .toast-info    { background: #1e3a5f; border: 1px solid #3b82f6; color: #bfdbfe; }
+    @keyframes toastIn { from { opacity:0; transform:translateX(20px); } to { opacity:1; transform:none; } }
+
+    /* ── footer ──────────────────────────────────────────────────────────── */
+    footer {
+      margin-top: 48px; padding: 24px 0;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      font-size: 12px; color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">&#x1F417;</div>
+      <div class="logo-text">
+        <h1>WildGuard AI</h1>
+        <p>Wild Boar Intrusion Prediction System</p>
+      </div>
+    </div>
+    <div class="status-badge">
+      <div class="status-dot" id="api-dot"></div>
+      <span id="api-status-text">Connecting…</span>
+    </div>
+  </header>
+
+  <!-- STAT CARDS -->
+  <div class="stats-grid">
+    <div class="stat-card" style="--card-accent: var(--accent-green)">
+      <div class="stat-label">Model Accuracy</div>
+      <div class="stat-value" style="color:var(--accent-green)">93.3%</div>
+      <div class="stat-sub">Random Forest · 100 trees</div>
+    </div>
+    <div class="stat-card" style="--card-accent: var(--accent-blue)">
+      <div class="stat-label">ROC-AUC Score</div>
+      <div class="stat-value" style="color:var(--accent-blue)">0.84</div>
+      <div class="stat-sub">Test set · 600 samples</div>
+    </div>
+    <div class="stat-card" style="--card-accent: var(--accent-purple)">
+      <div class="stat-label">Predictions Made</div>
+      <div class="stat-value" style="color:var(--accent-purple)" id="pred-count">0</div>
+      <div class="stat-sub">This session</div>
+    </div>
+    <div class="stat-card" style="--card-accent: var(--accent-red)">
+      <div class="stat-label">Alerts Triggered</div>
+      <div class="stat-value" style="color:var(--accent-red)" id="alert-count">0</div>
+      <div class="stat-sub">Prob &gt; 70%</div>
+    </div>
+  </div>
+
+  <!-- MAIN GRID -->
+  <div class="main-grid">
+
+    <!-- LEFT: Prediction Form -->
+    <div style="display:flex;flex-direction:column;gap:24px;">
+      <div class="card">
+        <div class="card-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          Run Prediction
+        </div>
+
+        <form id="predict-form">
+          <div class="form-grid">
+            <!-- Time of Day -->
+            <div class="field">
+              <label for="time_of_day">Time of Day (Hour)</label>
+              <div class="range-row">
+                <input type="range" id="time_of_day" min="0" max="23" value="22"
+                       oninput="document.getElementById('tod-val').textContent=this.value+':00'" />
+                <span class="range-value" id="tod-val">22:00</span>
+              </div>
+            </div>
+
+            <!-- Forest Proximity -->
+            <div class="field">
+              <label for="forest_proximity_km">Forest Proximity (km)</label>
+              <div class="range-row">
+                <input type="range" id="forest_proximity_km" min="0" max="5" step="0.1" value="0.3"
+                       oninput="document.getElementById('prox-val').textContent=parseFloat(this.value).toFixed(1)+'km'" />
+                <span class="range-value" id="prox-val">0.3km</span>
+              </div>
+            </div>
+
+            <!-- Crop Type -->
+            <div class="field">
+              <label for="crop_type">Crop Type</label>
+              <select id="crop_type">
+                <option value="Paddy">Paddy</option>
+                <option value="Corn" selected>Corn</option>
+                <option value="Cotton">Cotton</option>
+              </select>
+            </div>
+
+            <!-- Crop Stage -->
+            <div class="field">
+              <label for="crop_stage">Crop Stage</label>
+              <select id="crop_stage">
+                <option value="Seedling">Seedling</option>
+                <option value="Vegetative">Vegetative</option>
+                <option value="Milky">Milky</option>
+                <option value="Harvest" selected>Harvest</option>
+              </select>
+            </div>
+
+            <!-- Water Usage -->
+            <div class="field">
+              <label for="water_usage_level">Water Usage Level</label>
+              <select id="water_usage_level">
+                <option value="Low">Low</option>
+                <option value="Medium">Medium</option>
+                <option value="High" selected>High</option>
+              </select>
+            </div>
+
+            <!-- Temperature -->
+            <div class="field">
+              <label for="temperature_c">Temperature (°C)</label>
+              <div class="range-row">
+                <input type="range" id="temperature_c" min="10" max="45" step="0.5" value="34.5"
+                       oninput="document.getElementById('temp-val').textContent=parseFloat(this.value).toFixed(1)+'°C'" />
+                <span class="range-value" id="temp-val">34.5°C</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button type="button" class="btn btn-secondary" onclick="fillHighRisk()">Fill High-Risk Scenario</button>
+            <button type="submit" class="btn btn-primary" id="predict-btn">
+              <span id="predict-btn-text">Predict Intrusion Risk</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Result Panel -->
+      <div id="result-panel">
+        <div class="card-title">Prediction Result</div>
+        <div class="risk-meter-wrap">
+          <div class="risk-label-row">
+            <span>Intrusion Probability</span>
+            <strong id="prob-label">—</strong>
+          </div>
+          <div class="risk-bar-bg">
+            <div class="risk-bar-fill" id="risk-bar"></div>
+          </div>
+          <div id="risk-badge"></div>
+        </div>
+        <div id="sms-alert-msg"></div>
+      </div>
+
+      <!-- History Table -->
+      <div class="card">
+        <div class="card-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          Prediction History
+        </div>
+        <div class="history-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Hour</th>
+                <th>Crop</th>
+                <th>Stage</th>
+                <th>Prox (km)</th>
+                <th>Probability</th>
+                <th>Alert</th>
+              </tr>
+            </thead>
+            <tbody id="history-body">
+              <tr><td colspan="7" style="color:var(--text-muted);text-align:center;padding:20px;">No predictions yet</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT SIDEBAR -->
+    <div style="display:flex;flex-direction:column;gap:24px;">
+
+      <!-- Simulation Card -->
+      <div class="card sim-card">
+        <div class="card-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Live Simulation
+        </div>
+        <p class="sim-desc">
+          Fires <code style="background:var(--bg-base);padding:1px 5px;border-radius:4px;font-family:JetBrains Mono,monospace;font-size:11px;">GET /trigger-alert</code> with the
+          current system time &plus; randomised high-risk farm conditions.
+          An SMS is dispatched to <strong style="color:var(--accent-green);">+916382820132</strong> if risk &gt; 70%.
+        </p>
+        <button class="btn btn-danger" id="sim-btn" onclick="runSimulation()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          <span id="sim-btn-text">Trigger Alert Simulation</span>
+        </button>
+        <div id="sim-result" style="display:none;"></div>
+      </div>
+
+      <!-- Activity Log -->
+      <div class="card" style="flex:1;">
+        <div class="card-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          Activity Log
+        </div>
+        <div id="log-feed">
+          <div class="log-item">
+            <div class="log-time">System</div>
+            <div>Dashboard loaded. Waiting for predictions…</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    WildGuard AI &mdash; Wild Boar Intrusion Prediction System &bull;
+    FastAPI backend &bull; RandomForestClassifier &bull; Twilio SMS
+  </footer>
+</div>
+
+<!-- TOAST CONTAINER -->
+<div id="toast-container"></div>
+
+<script>
+  const API = 'http://127.0.0.1:8000';
+  let predCount = 0, alertCount = 0;
+  const historyRows = [];
+
+  /* ── health check ─────────────────────────────────────────────────── */
+  async function checkHealth() {
+    try {
+      const r = await fetch(`${API}/health`);
+      const dot  = document.getElementById('api-dot');
+      const txt  = document.getElementById('api-status-text');
+      if (r.ok) {
+        dot.style.background = '#22c55e';
+        dot.style.boxShadow  = '0 0 8px #22c55e';
+        txt.textContent = 'API Online';
+        addLog('success', 'API connection established');
+      } else {
+        throw new Error('Not OK');
+      }
+    } catch {
+      const dot = document.getElementById('api-dot');
+      dot.style.background = '#ef4444';
+      dot.style.boxShadow  = '0 0 8px #ef4444';
+      document.getElementById('api-status-text').textContent = 'API Offline';
+      addLog('error', 'Cannot reach API — start uvicorn first');
+    }
+  }
+  checkHealth();
+
+  /* ── predict form ────────────────────────────────────────────────── */
+  document.getElementById('predict-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('predict-btn');
+    const btnTxt = document.getElementById('predict-btn-text');
+    btn.disabled = true;
+    btnTxt.innerHTML = '<span class="spinner"></span> Predicting…';
+
+    const payload = {
+      time_of_day:         parseInt(document.getElementById('time_of_day').value),
+      forest_proximity_km: parseFloat(document.getElementById('forest_proximity_km').value),
+      crop_type:           document.getElementById('crop_type').value,
+      crop_stage:          document.getElementById('crop_stage').value,
+      water_usage_level:   document.getElementById('water_usage_level').value,
+      temperature_c:       parseFloat(document.getElementById('temperature_c').value),
+    };
+
+    try {
+      const res  = await fetch(`${API}/predict`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      showResult(data, payload);
+      addToHistory(payload, data);
+      predCount++;
+      document.getElementById('pred-count').textContent = predCount;
+      if (data.alert_triggered) {
+        alertCount++;
+        document.getElementById('alert-count').textContent = alertCount;
+      }
+      showToast(data.alert_triggered ? 'High-risk intrusion detected!' : 'Prediction complete.', data.alert_triggered ? 'error' : 'success');
+    } catch (err) {
+      showToast('API error: ' + err.message, 'error');
+      addLog('error', 'Prediction failed: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btnTxt.textContent = 'Predict Intrusion Risk';
+    }
+  });
+
+  function showResult(data, payload) {
+    const panel = document.getElementById('result-panel');
+    panel.classList.add('visible');
+
+    const pct   = (data.probability_of_intrusion * 100).toFixed(1);
+    const bar   = document.getElementById('risk-bar');
+    const label = document.getElementById('prob-label');
+    const badge = document.getElementById('risk-badge');
+    const sms   = document.getElementById('sms-alert-msg');
+
+    label.textContent = pct + '%';
+
+    // color
+    let color, cls, text;
+    if (data.probability_of_intrusion > 0.7) {
+      color='var(--accent-red)'; cls='badge-danger'; text='HIGH RISK';
+    } else if (data.probability_of_intrusion > 0.4) {
+      color='var(--accent-amber)'; cls='badge-warn'; text='MODERATE RISK';
+    } else {
+      color='var(--accent-green)'; cls='badge-safe'; text='LOW RISK';
+    }
+    bar.style.width = pct + '%';
+    bar.style.background = color;
+    label.style.color = color;
+    badge.innerHTML = `<span class="risk-badge ${cls}">${text}</span>`;
+
+    // sms msg
+    if (data.alert_triggered) {
+      sms.style.display = 'block';
+      sms.innerHTML = `&#x26A0; ALERT TRIGGERED &mdash;
+        SMS ${data.sms_sent ? 'dispatched to +916382820132' : 'queued (set Twilio env vars)'}.
+        <br>Probability: <strong>${pct}%</strong> &gt; 70% threshold.`;
+      sms.className = 'sms-alert';
+    } else {
+      sms.style.display = 'none';
+    }
+    addLog(data.alert_triggered ? 'alert' : 'info',
+      `Pred → ${pct}% | ${payload.crop_type} ${payload.crop_stage} | ${payload.forest_proximity_km}km | Alert:${data.alert_triggered}`);
+  }
+
+  function addToHistory(payload, data) {
+    const now = new Date().toLocaleTimeString();
+    const pct = (data.probability_of_intrusion * 100).toFixed(1);
+    let chipCls = 'chip-safe';
+    if (data.probability_of_intrusion > 0.7) chipCls = 'chip-danger';
+    else if (data.probability_of_intrusion > 0.4) chipCls = 'chip-warn';
+
+    const tbody = document.getElementById('history-body');
+    // remove "no predictions" placeholder
+    if (historyRows.length === 0) tbody.innerHTML = '';
+
+    const row = `<tr>
+      <td>${now}</td>
+      <td>${payload.time_of_day}:00</td>
+      <td>${payload.crop_type}</td>
+      <td>${payload.crop_stage}</td>
+      <td>${payload.forest_proximity_km.toFixed(1)}</td>
+      <td><span class="prob-chip ${chipCls}">${pct}%</span></td>
+      <td>${data.alert_triggered ? '<span style="color:var(--accent-red)">YES</span>' : '<span style="color:var(--accent-green)">No</span>'}</td>
+    </tr>`;
+    tbody.insertAdjacentHTML('afterbegin', row);
+    historyRows.unshift({ payload, data });
+    if (historyRows.length > 50) tbody.lastElementChild.remove();
+  }
+
+  /* ── simulation ───────────────────────────────────────────────────── */
+  async function runSimulation() {
+    const btn = document.getElementById('sim-btn');
+    const txt = document.getElementById('sim-btn-text');
+    btn.disabled = true;
+    txt.innerHTML = '<span class="spinner"></span> Running…';
+
+    try {
+      const res  = await fetch(`${API}/trigger-alert`);
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      const pct  = (data.probability_of_intrusion * 100).toFixed(1);
+
+      const div = document.getElementById('sim-result');
+      div.style.display = 'block';
+      const color = data.alert_triggered ? 'var(--accent-red)' : 'var(--accent-green)';
+      div.innerHTML = `
+        <div style="background:var(--bg-base);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px 14px;font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--text-dim)">
+          <div style="color:${color};font-size:16px;font-weight:700;margin-bottom:6px;">${pct}% Risk${data.alert_triggered ? ' 🚨' : ' ✓'}</div>
+          <div>Hour: ${data.simulated_features.time_of_day}:00</div>
+          <div>Crop: ${data.simulated_features.crop_type} · ${data.simulated_features.crop_stage}</div>
+          <div>Proximity: ${data.simulated_features.forest_proximity_km}km</div>
+          <div>Temp: ${data.simulated_features.temperature_c}°C</div>
+          <div style="margin-top:6px;color:${data.alert_triggered?'var(--accent-red)':'var(--text-muted)'}">
+            SMS ${data.sms_sent?'Sent':'Not Sent'} · Alert ${data.alert_triggered?'Yes':'No'}
+          </div>
+        </div>`;
+
+      predCount++;
+      document.getElementById('pred-count').textContent = predCount;
+      if (data.alert_triggered) {
+        alertCount++;
+        document.getElementById('alert-count').textContent = alertCount;
+      }
+      showToast(data.alert_triggered
+        ? `Simulation: HIGH RISK (${pct}%) — SMS triggered!`
+        : `Simulation: Low risk (${pct}%)`, data.alert_triggered ? 'error' : 'success');
+      addLog(data.alert_triggered ? 'alert' : 'info', `Simulation → ${pct}% | SMS:${data.sms_sent}`);
+    } catch (err) {
+      showToast('Simulation error: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      txt.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg> Trigger Alert Simulation';
+    }
+  }
+
+  /* ── helpers ──────────────────────────────────────────────────────── */
+  function fillHighRisk() {
+    document.getElementById('time_of_day').value = 22;
+    document.getElementById('tod-val').textContent = '22:00';
+    document.getElementById('forest_proximity_km').value = 0.3;
+    document.getElementById('prox-val').textContent = '0.3km';
+    document.getElementById('crop_type').value = 'Corn';
+    document.getElementById('crop_stage').value = 'Harvest';
+    document.getElementById('water_usage_level').value = 'High';
+    document.getElementById('temperature_c').value = 34.5;
+    document.getElementById('temp-val').textContent = '34.5°C';
+    showToast('High-risk scenario loaded', 'info');
+  }
+
+  function addLog(type, msg) {
+    const feed = document.getElementById('log-feed');
+    const time = new Date().toLocaleTimeString();
+    const color = type === 'alert' ? 'var(--accent-red)' : type === 'error' ? 'var(--accent-amber)' : type === 'success' ? 'var(--accent-green)' : 'var(--text-dim)';
+    const el = document.createElement('div');
+    el.className = 'log-item';
+    el.innerHTML = `<div class="log-time">${time}</div><div style="color:${color}">${msg}</div>`;
+    feed.insertBefore(el, feed.firstChild);
+    while (feed.children.length > 40) feed.lastChild.remove();
+  }
+
+  function showToast(msg, type = 'info') {
+    const t = document.createElement('div');
+    t.className = `toast toast-${type}`;
+    t.textContent = msg;
+    document.getElementById('toast-container').appendChild(t);
+    setTimeout(() => t.remove(), 4000);
+  }
+</script>
+</body>
+</html>
