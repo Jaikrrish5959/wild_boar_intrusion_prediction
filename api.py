@@ -34,6 +34,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 
 # ── env & logging ─────────────────────────────────────────────────────────────
@@ -382,8 +383,14 @@ def trigger_alert() -> dict:
 
 
 @app.get("/", tags=["System"])
-def root() -> dict:
-    """Root redirect hint."""
+def root() -> FileResponse:
+    """Serve the dashboard UI."""
+    return FileResponse("dashboard.html")
+
+
+@app.get("/api-info", tags=["System"])
+def api_info() -> dict:
+    """API info and documentation links."""
     return {
         "message": "🐗 Wild Boar Intrusion API is running.",
         "docs":    "/docs",
